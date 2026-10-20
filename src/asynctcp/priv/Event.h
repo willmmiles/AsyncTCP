@@ -22,7 +22,6 @@ typedef enum {
 // One thing the async task takes from a client to deliver.  It lives on the task's stack.
 struct lwip_tcp_event_packet_t {
   lwip_tcp_event_t event;
-  tcp_pcb *pcb;
   union {
     struct {
       int8_t err;

@@ -175,13 +175,13 @@ public:
   ASYNCTCP_ALWAYS_INLINE const char *stateToString() const;
 
   void _adopt(tcp_pcb *pcb);
-  int8_t _connected(tcp_pcb *pcb, int8_t err);
+  void _connected();
   void _error(int8_t err);
   void _report_error(int8_t err);
-  int8_t _poll(tcp_pcb *pcb);
-  int8_t _sent(tcp_pcb *pcb, uint32_t len, uint32_t time);
-  int8_t _fin(tcp_pcb *pcb, int8_t err);
-  int8_t _recv(tcp_pcb *pcb, pbuf *pb, int8_t err);
+  void _poll();
+  void _sent(uint32_t len, uint32_t time);
+  void _fin();
+  void _recv(pbuf *pb);
 
   // Add and send internal implementations; must be called in LwIP context
   // These are called out to share code with write(), but allow the whole
