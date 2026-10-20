@@ -23,7 +23,7 @@
 #endif
 
 /*
-  The async task on FreeRTOS: a service task drains the event queue.  It sleeps on a
+  The async task on FreeRTOS: a service task drains the ready list.  It sleeps on a
   direct-to-task notification, which is faster than a semaphore.
 */
 
@@ -32,7 +32,7 @@ inline TaskHandle_t &async_task_handle() {
   return handle;
 }
 
-// Wakes the service task to drain the queue.
+// Wakes the service task to drain the ready list.
 ASYNCTCP_ALWAYS_INLINE void async_task_wake() {
   xTaskNotifyGive(async_task_handle());
 }
@@ -50,10 +50,7 @@ inline void async_task_main(void *pvParameters) {
       esp_task_wdt_reset();
 #endif
     }
-    // queue is empty
-    // DEBUG_PRINTF("Async task waiting 0x%08",(intptr_t)_async_queue_head);
     ulTaskNotifyTake(pdTRUE, ASYNC_TCP_MAX_TASK_SLEEP);
-    // DEBUG_PRINTF("Async task woke = %d 0x%08x",q, (intptr_t)_async_queue_head);
 #if ASYNC_TCP_TASK_WDT
     esp_task_wdt_reset();
 #endif

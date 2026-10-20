@@ -29,10 +29,6 @@
 #define CONFIG_ASYNC_TCP_PRIORITY ASYNC_TCP_DEFAULT_PRIORITY
 #endif
 
-#ifndef CONFIG_ASYNC_TCP_QUEUE_SIZE
-#define CONFIG_ASYNC_TCP_QUEUE_SIZE 64
-#endif
-
 // 1: no async task; the application runs the callbacks by calling AsyncTCP_service().
 #ifndef CONFIG_ASYNC_TCP_MANUAL_SERVICE
 #define CONFIG_ASYNC_TCP_MANUAL_SERVICE 0

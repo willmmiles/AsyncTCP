@@ -18,7 +18,7 @@ inline SemaphoreHandle_t &queue_guard_mutex() {
   return mutex;
 }
 
-// Created by async_task_start(), which every path that can queue an event passes first.
+// Created by async_task_start(), which every path that can list a client passes first.
 // Unsynchronized, as async_task_start() always has been.
 inline bool queue_guard_init() {
   if (!queue_guard_mutex()) {
@@ -38,7 +38,7 @@ public:
   // For paths that can only run once async_task_start() has succeeded.
   ASYNCTCP_ALWAYS_INLINE queue_guard() : holds_mutex(xSemaphoreTake(queue_guard_mutex(), portMAX_DELAY)) {};
   // For paths that can run before it ever has: takes nothing if the mutex was never created,
-  // in which case nothing can have been queued and no task is reading.
+  // in which case nothing can have been listed and no task is reading.
   enum if_created_t {
     if_created
   };

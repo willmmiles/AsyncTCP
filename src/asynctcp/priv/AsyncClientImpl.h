@@ -6,6 +6,7 @@
 #include "asynctcp/AsyncClient.h"
 #include "asynctcp/priv/Platform.h"
 #include "asynctcp/priv/Macros.h"
+#include "asynctcp/priv/util/PbufRing.h"
 
 #include <memory>
 
@@ -26,9 +27,10 @@ struct dns_lookup {
   Client implementation, held by shared_ptr.
 
   The AsyncClient facade is created and destroyed by the application, but LwIP and the
-  event queue both hold pointers that outlive it.  Putting the state here and sharing
-  ownership of it means neither has to care: the facade and each queued event own the
-  implementation, and it lives until the last of them lets go.
+  ready list both hold pointers that outlive it.  Putting the state here and sharing
+  ownership of it means neither has to care: the facade and the ready list (or, until it
+  is delivered, its server's accept list) own the implementation, and it lives until the
+  last of them lets go.
 
   Because the callbacks live here rather than on the facade, they stay in scope while
   being called, ensuring that any captures remain alive until the callback completes,
@@ -38,8 +40,7 @@ struct dns_lookup {
   destruction.
 
   _facade is nulled when the application's object is destroyed.  Callback dispatch is
-  always gated on it, so a detached implementation runs no user code and any leftover
-  events simply drain.
+  always gated on it, so a detached implementation runs no user code.
 */
 class AsyncClientImpl : public std::enable_shared_from_this<AsyncClientImpl> {
 public:
@@ -58,11 +59,24 @@ public:
   bool _dispose_owed;      // a terminal notification is owed to the application
 
   /*
-    Held under the queue mutex.  An accepted connection waits on its server's list, holding
-    itself, until the async task gives it a facade.
+    Members held under the queue mutex: what LwIP has reported that the async task has yet
+    to deliver.  A pending error replaces everything else.
   */
+  int8_t _pending_err;  // nonzero: the connection has ended with this error
+  uint8_t _pending;     // pending_* flags
+  pbuf_ring _rx;
+  uint32_t _acked;  // bytes acked
+  uint32_t _acked_time;
+  // The facade owns us; this holds us instead while we wait to be delivered to one, or once it
+  // is destroyed while the async task still has us listed or in hand.
   std::shared_ptr<AsyncClientImpl> _ready_self;
   AsyncClientImpl *_ready_next;
+
+  /*
+    Written under the queue mutex, as LwIP's callbacks read it there to decide whether to
+    list the client; nulled once the application's object is destroyed.
+  */
+  AsyncClient *_facade;
 
   /*
     Not synchronized.  The handlers are installed by the application before it connects
@@ -70,7 +84,6 @@ public:
     async task owns in practice, touched from the calling task only through calls the
     application is expected not to make from two tasks at once against one client.
   */
-  AsyncClient *_facade;  // nulled once the application's object is destroyed
 
   AcConnectHandler _connect_cb;
   void *_connect_cb_arg;
@@ -166,7 +179,7 @@ public:
   void _error(int8_t err);
   void _report_error(int8_t err);
   int8_t _poll(tcp_pcb *pcb);
-  int8_t _sent(tcp_pcb *pcb, uint16_t len, uint32_t time);
+  int8_t _sent(tcp_pcb *pcb, uint32_t len, uint32_t time);
   int8_t _fin(tcp_pcb *pcb, int8_t err);
   int8_t _recv(tcp_pcb *pcb, pbuf *pb, int8_t err);
 
