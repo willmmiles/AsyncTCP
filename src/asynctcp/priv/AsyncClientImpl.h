@@ -58,6 +58,13 @@ public:
   bool _dispose_owed;      // a terminal notification is owed to the application
 
   /*
+    Held under the queue mutex.  An accepted connection waits on its server's list, holding
+    itself, until the async task gives it a facade.
+  */
+  std::shared_ptr<AsyncClientImpl> _ready_self;
+  AsyncClientImpl *_ready_next;
+
+  /*
     Not synchronized.  The handlers are installed by the application before it connects
     and read by the async task when it dispatches; the rest is connection state that the
     async task owns in practice, touched from the calling task only through calls the

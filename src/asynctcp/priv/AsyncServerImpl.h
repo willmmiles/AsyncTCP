@@ -5,8 +5,11 @@
 
 #include "asynctcp/AsyncServer.h"
 #include "asynctcp/priv/Macros.h"
+#include "asynctcp/priv/util/ReadyFifo.h"
 
 #include <memory>
+
+class AsyncClientImpl;
 
 extern "C" {
 #include "lwip/tcp.h"
@@ -15,32 +18,22 @@ extern "C" {
 /*
   Server implementation class
 
-  This has the same basic pattern as AsyncClient: an underlying shared_ptr allows the
-  event dispatcher to hold the implementation in scope if it is destroyed by the application
-  while a connection is being constructed.
+  This has the same basic pattern as AsyncClient: the async task takes over the facade's
+  reference if the application destroys it while the task still has the implementation
+  listed, or is delivering a connection from it.
 
-  _facade is the orphan indicator.  ~AsyncServer() clears it, and a queued connection that
-  finds it null is dropped as though it never arrived.  A connection accepted before end()
-  is dropped too, on the epoch rather than on _pcb - see below.  Both are checked when the
-  connection is dequeued; one already dequeued is delivered, as a client's event is after
-  close().
-
-  One consequence of outliving the facade: the last reference can be dropped by a purge on
-  the LwIP thread, so this object's destructor - and with it the application's onClient
-  std::function - can run there.  That is the same exposure AsyncClientImpl's callbacks
-  have, and the same caution applies: nothing captured by a handler may re-enter the
-  library from its own destructor.
+  Accepted connections wait in _accepts, and the server on the ready list, until the async
+  task hands them to onClient.  end() closes any still waiting; one the task has already
+  taken is delivered, as a client's callback is after close().
 */
-class AsyncServerImpl : public std::enable_shared_from_this<AsyncServerImpl> {
+class AsyncServerImpl {
 public:
-  AsyncServerImpl(AsyncServer *facade, ip_addr_t addr, uint16_t port)
-    : _pcb(nullptr), _epoch(0), _facade(facade), _addr(addr), _port(port), _noDelay(false), _connect_cb(nullptr), _connect_cb_arg(nullptr) {}
+  AsyncServerImpl(ip_addr_t addr, uint16_t port)
+    : _pcb(nullptr), _ready_next(this), _addr(addr), _port(port), _noDelay(false), _connect_cb(nullptr), _connect_cb_arg(nullptr) {}
   ~AsyncServerImpl() {
-    // end() here would be wrong for the same reason ~AsyncClientImpl does not close: the
-    // last reference can be dropped by a purge on the LwIP thread, and end() is a
-    // transaction, which from there would wait for itself.  Every path that releases the
-    // implementation has already stopped it listening.
+    // Every path that releases the implementation has already stopped it listening.
     ASYNCTCP_ASSERT(!_pcb);
+    ASYNCTCP_ASSERT(!ready_fifo<AsyncServerImpl>::listed(this));
   }
 
   AsyncServerImpl(const AsyncServerImpl &) = delete;
@@ -49,16 +42,12 @@ public:
   // Written only inside the LwIP context; null once we have stopped listening.
   tcp_pcb *_pcb;
 
-  /*
-    Which listening session we are on.  Bumped in LwIP context in end() to ensure any pending
-    connections do not get mishandled if a client should call end() then begin() before LwIP
-    can dispatch them.  Written under both the LwIP lock and the queue mutex, so tcp_accept()
-    and the dequeue can each read it under the one they hold.
-  */
-  uint32_t _epoch;
-
-  // Cleared by ~AsyncServer() under the queue mutex, and read under it at dequeue.
-  AsyncServer *_facade;
+  // Held under the queue mutex.  Each accepted client holds itself in _ready_self until delivered.
+  ready_fifo<AsyncClientImpl> _accepts;
+  // The facade owns us; this holds us instead once it is destroyed while the async task still
+  // has us listed or in hand.
+  std::shared_ptr<AsyncServerImpl> _ready_self;
+  AsyncServerImpl *_ready_next;
 
   // Not synchronized: set up before begin() and read afterwards.
   ip_addr_t _addr;
