@@ -17,4 +17,8 @@
 // Provided by the core: handles the next queued event.  False once the queue is empty.
 ASYNCTCP_ALWAYS_INLINE bool async_service_event();
 
+#if defined(ESP8266)
+#include "asynctcp/priv/platform/Scheduler.h"
+#else
 #include "asynctcp/priv/platform/FreeRTOS.h"
+#endif

@@ -13,9 +13,19 @@
 #endif  // LIBRETINY
 
 /**
- * Arduino specific configurations
+ * ESP8266 specific configurations
  */
-#if defined(ARDUINO) && !defined(LIBRETINY)
+#if defined(ESP8266)
+#include <Arduino.h>
+// The ESP8266 core is not built on IDF
+#define ESP_IDF_VERSION_MAJOR (0)
+typedef int esp_err_t;
+#endif  // ESP8266
+
+/**
+ * ESP32 Arduino specific configurations
+ */
+#if defined(ARDUINO) && !defined(LIBRETINY) && !defined(ESP8266)
 #include <Arduino.h>
 #include <esp_idf_version.h>
 #if (ESP_IDF_VERSION_MAJOR >= 5)

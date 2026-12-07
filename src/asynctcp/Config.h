@@ -5,7 +5,7 @@
 
 // Build settings: set them with -D or Kconfig.  A #define before an include does not reach the library.
 
-#ifndef LIBRETINY
+#if __has_include("sdkconfig.h")
 #include "sdkconfig.h"
 #endif
 
