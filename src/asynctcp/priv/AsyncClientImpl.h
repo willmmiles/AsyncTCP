@@ -4,6 +4,7 @@
 #pragma once
 
 #include "asynctcp/AsyncClient.h"
+#include "asynctcp/priv/Framework.h"
 #include "asynctcp/priv/Macros.h"
 
 #include <memory>

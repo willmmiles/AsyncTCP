@@ -9,6 +9,14 @@
 #include "asynctcp/priv/Logging.h"
 #include "asynctcp/priv/Macros.h"
 
+#if defined(LIBRETINY)
+// xTaskCreatePinnedToCore is not available, force single-core operation
+#define CONFIG_FREERTOS_UNICORE 1
+// ESP watchdog is not available
+#undef CONFIG_ASYNC_TCP_USE_WDT
+#define CONFIG_ASYNC_TCP_USE_WDT 0
+#endif  // LIBRETINY
+
 extern "C" {
 #ifndef LIBRETINY
 #include "freertos/FreeRTOS.h"

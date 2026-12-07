@@ -2,9 +2,6 @@
 // Copyright 2016-2026 Hristo Gochkov, Mathieu Carbou, Emil Muratov, Will Miles
 
 #include "AsyncTCP.h"
-#include "asynctcp/Config.h"
-#include "asynctcp/priv/Logging.h"
-#include "asynctcp/priv/util/SimpleIntrusiveList.h"
 
 #include <algorithm>
 #include <cassert>
@@ -12,47 +9,6 @@
 #include <memory>
 #include <new>
 #include <type_traits>
-
-/**
- * LibreTiny specific configurations
- */
-#if defined(LIBRETINY)
-#include <Arduino.h>
-// LibreTiny does not support IDF - disable code that expects it to be available
-#define ESP_IDF_VERSION_MAJOR (0)
-// xTaskCreatePinnedToCore is not available, force single-core operation
-#define CONFIG_FREERTOS_UNICORE 1
-// ESP watchdog is not available
-#undef CONFIG_ASYNC_TCP_USE_WDT
-#define CONFIG_ASYNC_TCP_USE_WDT 0
-#endif  // LIBRETINY
-
-/**
- * Arduino specific configurations
- */
-#if defined(ARDUINO) && !defined(LIBRETINY)
-#include <Arduino.h>
-#include <esp_idf_version.h>
-#if (ESP_IDF_VERSION_MAJOR >= 5)
-// Required for:
-// https://github.com/espressif/arduino-esp32/blob/3.0.3/libraries/Network/src/NetworkInterface.cpp#L37-L47
-#include <NetworkInterface.h>
-#endif  // ESP_IDF_VERSION_MAJOR
-#endif  // ARDUINO
-
-/**
- * ESP-IDF specific configurations
- */
-#if !defined(LIBRETINY) && !defined(ARDUINO)
-#include "esp_timer.h"
-static unsigned long millis() {
-  return (unsigned long)(esp_timer_get_time() / 1000ULL);
-}
-[[maybe_unused]]
-static unsigned long micros() {
-  return static_cast<unsigned long>(esp_timer_get_time());
-}
-#endif  // !LIBRETINY && !ARDUINO
 
 extern "C" {
 #include "lwip/dns.h"
@@ -64,13 +20,17 @@ extern "C" {
 #include "lwip/priv/tcpip_priv.h"
 }
 
+#include "asynctcp/Config.h"
 #include "asynctcp/priv/AsyncClientImpl.h"
 #include "asynctcp/priv/AsyncServerImpl.h"
 #include "asynctcp/priv/Event.h"
+#include "asynctcp/priv/Framework.h"
+#include "asynctcp/priv/Logging.h"
 #include "asynctcp/priv/LwipLock.h"
 #include "asynctcp/priv/Macros.h"
 #include "asynctcp/priv/Platform.h"
 #include "asynctcp/priv/util/MakeSharedNothrow.h"
+#include "asynctcp/priv/util/SimpleIntrusiveList.h"
 
 /*
   TCP poll interval is specified in terms of the TCP coarse timer interval, which is called twice a second

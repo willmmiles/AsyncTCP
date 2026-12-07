@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "asynctcp/priv/Framework.h"
+
 #include <cinttypes>
 
 #ifdef CONFIG_ASYNC_TCP_LOG_CUSTOM
@@ -71,7 +73,7 @@
  * async_tcp_log_elapsed
  * Log the time elapsed in a given statement (typically the user callbacks).  Useful for performance monitoring and debugging.
  * The complex gate is because micros() is opaque to the compiler and cannot be optimized away when unused, so we
- * only enable this feature if verbose logging is enabled.  The including file must provide micros().
+ * only enable this feature if verbose logging is enabled.
  */
 #if defined(CONFIG_ASYNC_TCP_DEBUG) || defined(CONFIG_ASYNC_TCP_LOG_CUSTOM) || (defined(CORE_DEBUG_LEVEL) && (CORE_DEBUG_LEVEL >= 5)) \
   || (defined(LOG_LOCAL_LEVEL) && (LOG_LOCAL_LEVEL >= 5))
