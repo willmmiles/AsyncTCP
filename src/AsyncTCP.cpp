@@ -34,6 +34,8 @@
 #include <Arduino.h>
 #include <esp_idf_version.h>
 #if (ESP_IDF_VERSION_MAJOR >= 5)
+// Required for:
+// https://github.com/espressif/arduino-esp32/blob/3.0.3/libraries/Network/src/NetworkInterface.cpp#L37-L47
 #include <NetworkInterface.h>
 #endif  // ESP_IDF_VERSION_MAJOR
 #endif  // ARDUINO
@@ -84,9 +86,6 @@ extern "C" {
 #include "asynctcp/priv/LwipLock.h"
 #include "asynctcp/priv/Macros.h"
 #include "asynctcp/priv/util/MakeSharedNothrow.h"
-
-// Required for:
-// https://github.com/espressif/arduino-esp32/blob/3.0.3/libraries/Network/src/NetworkInterface.cpp#L37-L47
 
 #if CONFIG_ASYNC_TCP_USE_WDT
 #include "esp_task_wdt.h"
