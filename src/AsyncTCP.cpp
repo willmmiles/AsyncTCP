@@ -224,10 +224,11 @@ bool __attribute__((noinline)) AsyncTCP_detail::service_accept() {
 /*
   Deliver one thing.  Accepted connections come first, so the application learns of a
   connection promptly; what it is owed waits regardless, as it is not listed until it has a
-  facade.  Otherwise, take the one thing next owed to the client at the front of the ready
-  list - connected, ack, data, FIN, then poll - and deliver it once the lock is released.  A
-  pending error is taken alone, as it discarded the rest when it arrived.  Returns false if
-  there was nothing to do.
+  facade.  Otherwise, take what is next owed to the client at the front of the ready list -
+  connected, ack, data, then poll - and deliver it once the lock is released.  A pending error
+  is taken alone, as it discarded the rest when it arrived.  A FIN takes the rest of the data
+  with it: nothing can follow it, and a closed connection is cheapest finished at once.
+  Returns false if there was nothing to do.
 */
 bool AsyncTCP_detail::service() {
   AsyncClientImpl *client = nullptr;
@@ -259,10 +260,11 @@ bool AsyncTCP_detail::service() {
         acked = client->_acked;
         acked_time = client->_acked_time;
         client->_acked = 0;
-      } else if (!client->_rx.empty()) {
-        rx = client->_rx.take_oldest();
       } else if (client->_pending & pending_fin) {
         taken = pending_fin;
+        rx = client->_rx.take();
+      } else if (!client->_rx.empty()) {
+        rx = client->_rx.take_oldest();
       } else {
         taken = client->_pending & pending_poll;  // or nothing: closed since it was listed
       }
