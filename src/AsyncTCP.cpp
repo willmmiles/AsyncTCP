@@ -23,7 +23,6 @@ extern "C" {
 #include "asynctcp/Config.h"
 #include "asynctcp/priv/AsyncClientImpl.h"
 #include "asynctcp/priv/AsyncServerImpl.h"
-#include "asynctcp/priv/Event.h"
 #include "asynctcp/priv/Logging.h"
 #include "asynctcp/priv/LwipLock.h"
 #include "asynctcp/priv/Macros.h"
@@ -116,7 +115,7 @@ static AsyncClientImpl *_servicing = nullptr;
 static bool _servicing_ended = false;
 static AsyncServerImpl *_servicing_server = nullptr;  // likewise, the server whose onClient is running
 
-static bool _service_ended(const AsyncClientImpl *client) {
+static ASYNCTCP_ALWAYS_INLINE bool _service_ended(const AsyncClientImpl *client) {
   return _servicing_ended && _servicing == client;
 }
 
@@ -223,71 +222,24 @@ bool __attribute__((noinline)) AsyncTCP_detail::service_accept() {
 }
 
 /*
-  Must hold the queue mutex.  Take the one thing next owed to a client: connected, ack, data,
-  FIN, then poll.  A pending error is taken alone, as it discarded the rest when it arrived.
-*/
-static ASYNCTCP_ALWAYS_INLINE lwip_tcp_event_packet_t _take_event(AsyncClientImpl *client) {
-  lwip_tcp_event_packet_t e;
-  if (client->_pending_err) {
-    e.event = LWIP_TCP_ERROR;
-    e.error.err = client->_pending_err;
-    client->_pending_err = 0;
-  } else if (client->_pending & pending_connected) {
-    e.event = LWIP_TCP_CONNECTED;
-    client->_pending &= ~pending_connected;
-  } else if (client->_acked) {
-    e.event = LWIP_TCP_SENT;
-    e.sent.len = client->_acked;
-    e.sent.time = client->_acked_time;
-    client->_acked = 0;
-  } else if (!client->_rx.empty()) {
-    e.event = LWIP_TCP_RECV;
-    e.recv.pb = client->_rx.pop();
-  } else if (client->_pending & pending_fin) {
-    e.event = LWIP_TCP_FIN;
-    client->_pending &= ~pending_fin;
-  } else if (client->_pending & pending_poll) {
-    e.event = LWIP_TCP_POLL;
-    client->_pending &= ~pending_poll;
-  } else {
-    e.event = LWIP_TCP_NONE;  // closed since it was listed
-  }
-  return e;
-}
-
-static ASYNCTCP_ALWAYS_INLINE void handle_async_event(AsyncClientImpl *client, lwip_tcp_event_packet_t &e) {
-  if (!client->_facade) {
-    // Detached since it was taken: closing discarded the rest, but not what we took.  The
-    // check is unlocked, so a facade destroyed on another task can still slip past it into
-    // a callback, as the facade pointer handed to callbacks always could.
-    if (e.event == LWIP_TCP_RECV) {
-      pbuf_free(e.recv.pb);
-    }
-    return;
-  }
-  switch (e.event) {
-    case LWIP_TCP_ERROR:     client->_error(e.error.err); break;
-    case LWIP_TCP_CONNECTED: client->_connected(); break;
-    case LWIP_TCP_SENT:      client->_sent(e.sent.len, e.sent.time); break;
-    case LWIP_TCP_RECV:      client->_recv(e.recv.pb); break;
-    case LWIP_TCP_FIN:       client->_fin(); break;
-    case LWIP_TCP_POLL:      client->_poll(); break;
-    case LWIP_TCP_NONE:      break;
-  }
-}
-
-/*
   Deliver one thing.  Accepted connections come first, so the application learns of a
   connection promptly; what it is owed waits regardless, as it is not listed until it has a
-  facade.  Otherwise, deliver one thing owed to the client at the front of the ready list.
-  Returns false if there was nothing to do.
+  facade.  Otherwise, take the one thing next owed to the client at the front of the ready
+  list - connected, ack, data, FIN, then poll - and deliver it once the lock is released.  A
+  pending error is taken alone, as it discarded the rest when it arrived.  Returns false if
+  there was nothing to do.
 */
 bool AsyncTCP_detail::service() {
   AsyncClientImpl *client = nullptr;
   AsyncClientImpl *orphan;
   AsyncServerImpl *orphan_server = nullptr;
   bool accept;
-  lwip_tcp_event_packet_t e;
+  // What was taken
+  int8_t err = 0;
+  uint8_t taken = 0;  // pending_* flags
+  uint32_t acked = 0;
+  uint32_t acked_time = 0;
+  pbuf_ring rx;
   {
     queue_guard guard;
     orphan = _finish(_servicing);
@@ -298,7 +250,23 @@ bool AsyncTCP_detail::service() {
     if (!accept && (client = _ready_clients.pop_front())) {
       _servicing = client;
       _servicing_ended = false;
-      e = _take_event(client);
+      if (client->_pending_err) {
+        err = client->_pending_err;
+        client->_pending_err = 0;
+      } else if (client->_pending & pending_connected) {
+        taken = pending_connected;
+      } else if (client->_acked) {
+        acked = client->_acked;
+        acked_time = client->_acked_time;
+        client->_acked = 0;
+      } else if (!client->_rx.empty()) {
+        rx = client->_rx.take_oldest();
+      } else if (client->_pending & pending_fin) {
+        taken = pending_fin;
+      } else {
+        taken = client->_pending & pending_poll;  // or nothing: closed since it was listed
+      }
+      client->_pending &= ~taken;
       if (_is_owed(client)) {
         _ready_clients.push_back(client);
       }
@@ -316,7 +284,29 @@ bool AsyncTCP_detail::service() {
   if (!client) {
     return false;
   }
-  handle_async_event(client, e);
+
+  if (!client->_facade) {
+    // Detached since it was taken: closing discarded the rest, but not what we took.  The
+    // check is unlocked, so a facade destroyed on another task can still slip past it into
+    // a callback, as the facade pointer handed to callbacks always could.
+    rx.free();
+  } else if (err) {
+    client->_error(err);
+  } else if (taken & pending_connected) {
+    client->_connected();
+  } else if (acked) {
+    client->_sent(acked, acked_time);
+  } else if (taken & pending_poll) {
+    client->_poll();
+  } else {
+    // _recv() frees a chain it cannot deliver, once the connection has ended under it.
+    while (pbuf *pb = rx.pop()) {
+      client->_recv(pb);
+    }
+    if ((taken & pending_fin) && !_service_ended(client)) {
+      client->_fin();
+    }
+  }
   return true;
 }
 

@@ -42,21 +42,19 @@ public:
 
   // Remove the oldest chain, null-terminated; nullptr if there is none.
   pbuf *pop() {
-    if (!_last) {
-      return nullptr;
+    pbuf *end;
+    return unlink_oldest(end);
+  }
+
+  // Remove the oldest chain, as a ring of its own.
+  pbuf_ring take_oldest() {
+    pbuf_ring taken;
+    pbuf *end;
+    if (pbuf *head = unlink_oldest(end)) {
+      end->next = head;
+      taken._last = end;
     }
-    pbuf *head = _last->next;
-    pbuf *end = head;
-    while (end != _last && end->tot_len != end->len) {
-      end = end->next;
-    }
-    if (end == _last) {
-      _last = nullptr;
-    } else {
-      _last->next = end->next;
-    }
-    end->next = nullptr;
-    return head;
+    return taken;
   }
 
   // Remove everything, so it can be freed outside a lock.
@@ -76,4 +74,23 @@ public:
 
 private:
   pbuf *_last;
+
+  // Remove the oldest chain, null-terminated, and find its last pbuf.
+  pbuf *unlink_oldest(pbuf *&end) {
+    if (!_last) {
+      return nullptr;
+    }
+    pbuf *head = _last->next;
+    end = head;
+    while (end != _last && end->tot_len != end->len) {
+      end = end->next;
+    }
+    if (end == _last) {
+      _last = nullptr;
+    } else {
+      _last->next = end->next;
+    }
+    end->next = nullptr;
+    return head;
+  }
 };
