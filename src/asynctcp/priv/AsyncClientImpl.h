@@ -53,24 +53,15 @@ public:
   /*
     Members held under LwIP context
   */
-  tcp_pcb *_pcb;
-  uint16_t _connect_port;
-  dns_lookup *_dns_token;  // the lookup in flight, if any
-  bool _dispose_owed;      // a terminal notification is owed to the application
+  // Each group ends, or starts, with its narrow members, so they pack together.
 
   /*
-    Members held under the queue mutex: what LwIP has reported that the async task has yet
-    to deliver.  A pending error replaces everything else.
+    Members held under LwIP context
   */
-  int8_t _pending_err;  // nonzero: the connection has ended with this error
-  uint8_t _pending;     // pending_* flags
-  pbuf_ring _rx;
-  uint32_t _acked;  // bytes acked
-  uint32_t _acked_time;
-  // The facade owns us; this holds us instead while we wait to be delivered to one, or once it
-  // is destroyed while the async task still has us listed or in hand.
-  std::shared_ptr<AsyncClientImpl> _ready_self;
-  AsyncClientImpl *_ready_next;
+  tcp_pcb *_pcb;
+  dns_lookup *_dns_token;  // the lookup in flight, if any
+  uint16_t _connect_port;
+  bool _dispose_owed;  // a terminal notification is owed to the application
 
   /*
     Written under the queue mutex, as LwIP's callbacks read it there to decide whether to
@@ -79,11 +70,26 @@ public:
   AsyncClient *_facade;
 
   /*
+    Members held under the queue mutex: what LwIP has reported that the async task has yet
+    to deliver.  A pending error replaces everything else.
+  */
+  pbuf_ring _rx;
+  uint32_t _acked;  // bytes acked
+  uint32_t _acked_time;
+  // The facade owns us; this holds us instead while we wait to be delivered to one, or once it
+  // is destroyed while the async task still has us listed or in hand.
+  std::shared_ptr<AsyncClientImpl> _ready_self;
+  AsyncClientImpl *_ready_next;
+  int8_t _pending_err;  // nonzero: the connection has ended with this error
+  uint8_t _pending;     // pending_* flags
+
+  /*
     Not synchronized.  The handlers are installed by the application before it connects
     and read by the async task when it dispatches; the rest is connection state that the
     async task owns in practice, touched from the calling task only through calls the
     application is expected not to make from two tasks at once against one client.
   */
+  bool _ack_pcb;
 
   AcConnectHandler _connect_cb;
   void *_connect_cb_arg;
@@ -102,7 +108,6 @@ public:
   AcConnectHandler _poll_cb;
   void *_poll_cb_arg;
 
-  bool _ack_pcb;
   uint32_t _tx_last_packet;
   uint32_t _rx_ack_len;
   uint32_t _rx_last_packet;

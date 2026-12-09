@@ -548,9 +548,9 @@ static err_t _tcp_connect_in_context(AsyncClientImpl *client, const ip_addr_t *a
  */
 
 AsyncClientImpl::AsyncClientImpl(AsyncClient *facade)
-  : _pcb(nullptr), _connect_port(0), _dns_token(nullptr), _dispose_owed(false), _pending_err(0), _pending(0), _acked(0), _acked_time(0), _ready_next(this),
-    _facade(facade), _connect_cb(0), _connect_cb_arg(0), _discard_cb(0), _discard_cb_arg(0), _sent_cb(0), _sent_cb_arg(0), _error_cb(0), _error_cb_arg(0),
-    _recv_cb(0), _recv_cb_arg(0), _pb_cb(0), _pb_cb_arg(0), _timeout_cb(0), _timeout_cb_arg(0), _poll_cb(0), _poll_cb_arg(0), _ack_pcb(true),
+  : _pcb(nullptr), _dns_token(nullptr), _connect_port(0), _dispose_owed(false), _facade(facade), _acked(0), _acked_time(0), _ready_next(this), _pending_err(0),
+    _pending(0), _ack_pcb(true), _connect_cb(0), _connect_cb_arg(0), _discard_cb(0), _discard_cb_arg(0), _sent_cb(0), _sent_cb_arg(0), _error_cb(0),
+    _error_cb_arg(0), _recv_cb(0), _recv_cb_arg(0), _pb_cb(0), _pb_cb_arg(0), _timeout_cb(0), _timeout_cb_arg(0), _poll_cb(0), _poll_cb_arg(0),
     _tx_last_packet(0), _rx_ack_len(0), _rx_last_packet(0), _rx_timeout(0), _ack_since(0), _ack_timeout(CONFIG_ASYNC_TCP_MAX_ACK_TIME),
     _in_callback_ack_len(0) {}
 
