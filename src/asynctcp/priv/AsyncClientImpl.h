@@ -56,6 +56,7 @@ public:
   uint16_t _connect_port;
   dns_lookup *_dns_token;  // the lookup in flight, if any
   bool _dispose_owed;      // a terminal notification is owed to the application
+  bool _linger_on_close = false;  // accepted connection: on close(), wait for the peer's FIN before sending ours
 
   /*
     Not synchronized.  The handlers are installed by the application before it connects
